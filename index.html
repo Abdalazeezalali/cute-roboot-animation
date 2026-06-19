@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cute Robot Interaction</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-color: #1a1c24;
+      --panel-bg: #212530;
+      --accent-color: #4f46e5;
+      
+      --bot-primary: #3d4354;
+      --bot-dark: #242936;
+      --bot-glow: rgba(255, 255, 255, 0.1);
+      --bot-eye: #535c75;
+      --bot-cheek: transparent;
+      --bot-chest: #2a2f3d;
+    }
+
+    .state-standby {
+      --bg-color: #1e222b;
+      --bot-primary: #414758;
+      --bot-dark: #232835;
+      --bot-glow: rgba(255, 255, 255, 0.05);
+      --bot-eye: #50586e;
+      --bot-cheek: transparent;
+      --bot-chest: #292e3c;
+    }
+
+    .state-happy {
+      --bg-color: #e6f7f0;
+      --bot-primary: #4abda0;
+      --bot-dark: #2b846d;
+      --bot-glow: #e6f7f0;
+      --bot-eye: #1a4d3f;
+      --bot-cheek: rgba(255, 138, 138, 0.7);
+      --bot-chest: #37a387;
+    }
+
+    .state-surprised {
+      --bg-color: #f0eefc;
+      --bot-primary: #8a7ce5;
+      --bot-dark: #5648be;
+      --bot-glow: #f0eefc;
+      --bot-eye: #2c2175;
+      --bot-cheek: rgba(255, 138, 138, 0.5);
+      --bot-chest: #7364db;
+    }
+
+    .state-sad {
+      --bg-color: #fcecee;
+      --bot-primary: #e57c82;
+      --bot-dark: #b8474d;
+      --bot-glow: #fcecee;
+      --bot-eye: #6e1c21;
+      --bot-cheek: transparent;
+      --bot-chest: #d4646a;
+    }
+
+    body {
+      background-color: #0f111a;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .canvas-view {
+      background-color: var(--bg-color);
+      transition: background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .robot-element {
+      transition: fill 0.6s cubic-bezier(0.4, 0, 0.2, 1), 
+                  stroke 0.6s cubic-bezier(0.4, 0, 0.2, 1), 
+                  opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+                  transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .particle {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      animation: floatUp 3s ease-in forwards;
+    }
+
+    @keyframes floatUp {
+      0% {
+        transform: translateY(40px) scale(0.3) rotate(0deg);
+        opacity: 0;
+      }
+      20% {
+        opacity: 0.6;
+      }
+      100% {
+        transform: translateY(-120px) scale(1) rotate(220deg);
+        opacity: 0;
+      }
+    }
+
+    .shape-btn {
+      transition: transform 0.2s, opacity 0.3s;
+    }
+
+    .shape-btn:hover {
+      transform: scale(1.15);
+    }
+
+    .shape-btn:active {
+      transform: scale(0.95);
+    }
+
+    .editor-line {
+      position: relative;
+    }
+
+    .editor-line.highlight::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      background-color: rgba(79, 70, 229, 0.15);
+      border-left: 2px solid #6366f1;
+    }
+
+    .eyes, .mouths {
+      opacity: 0;
+      transform: scale(0.8) translateY(5px);
+      transform-origin: 100px 78px;
+      transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .active-expression {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+
+    .wake-overlay {
+      background-color: rgba(18, 20, 28, 0.85);
+      backdrop-filter: blur(4px);
+    }
+
+    .pulse-text {
+      animation: textPulse 2s infinite alternate;
+    }
+
+    @keyframes textPulse {
+      0% {
+        transform: scale(1);
+        opacity: 0.6;
+      }
+      100% {
+        transform: scale(1.08);
+        opacity: 1;
+        text-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-start min-h-screen p-4 md:p-8">
+
+  <div class="w-full max-w-lg mb-4 text-center">
+    <h1 class="text-3xl font-bold text-white tracking-wider mb-1">Cute Robot</h1>
+    <p class="text-gray-400 text-sm">Click the robot to wake it up, then change its mood</p>
+  </div>
+
+  <div class="w-full max-w-lg bg-[#151821] rounded-2xl overflow-hidden shadow-2xl border border-gray-800 flex flex-col">
+    
+    <div class="relative canvas-view h-[340px] w-full flex flex-col items-center justify-between p-6 overflow-hidden state-standby" id="canvasContainer">
+      
+      <div class="absolute inset-0 pointer-events-none overflow-hidden" id="particleContainer"></div>
+
+      <div class="w-full flex justify-center gap-6 z-10 opacity-0 transform -translate-y-4 transition-all duration-500" id="moodControls">
+        <button onclick="changeMood('happy')" class="shape-btn flex items-center justify-center w-10 h-10 rounded-full bg-white/20 backdrop-blur-md shadow-lg" title="Happy">
+          <div class="w-4 h-4 rounded-full bg-[#4abda0]"></div>
+        </button>
+        <button onclick="changeMood('surprised')" class="shape-btn flex items-center justify-center w-10 h-10 rounded-full bg-white/20 backdrop-blur-md shadow-lg" title="Surprised">
+          <svg class="w-4 h-4 text-[#8a7ce5]" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="12,3 2,21 22,21" />
+          </svg>
+        </button>
+        <button onclick="changeMood('sad')" class="shape-btn flex items-center justify-center w-10 h-10 rounded-full bg-white/20 backdrop-blur-md shadow-lg" title="Sad">
+          <div class="w-4 h-4 bg-[#e57c82]"></div>
+        </button>
+      </div>
+
+      <div class="relative w-full flex justify-center items-center mt-4">
+        
+        <div id="wakeOverlay" onclick="wakeUp()" class="absolute inset-0 flex items-center justify-center cursor-pointer z-20 rounded-xl transition-all duration-500 hover:bg-black/10">
+          <span class="text-5xl font-black text-white/40 tracking-widest uppercase select-none pulse-text">CLICK</span>
+        </div>
+
+        <svg class="w-[180px] h-[190px] drop-shadow-xl cursor-pointer" viewBox="0 0 200 210" onclick="handleRobotClick()">
+          <ellipse cx="100" cy="195" rx="45" ry="9" fill="rgba(0,0,0,0.12)" />
+          
+          <g class="robot-element" id="robotBodyGroup">
+            <rect x="74" y="155" width="16" height="30" rx="8" class="robot-element" fill="var(--bot-primary)" />
+            <rect x="110" y="155" width="16" height="30" rx="8" class="robot-element" fill="var(--bot-primary)" />
+            
+            <rect x="42" y="118" width="14" height="40" rx="7" class="robot-element origin-top" fill="var(--bot-primary)" id="armLeft" />
+            <rect x="144" y="118" width="14" height="40" rx="7" class="robot-element origin-top" fill="var(--bot-primary)" id="armRight" />
+            
+            <rect x="55" y="105" width="90" height="68" rx="22" class="robot-element" fill="var(--bot-primary)" stroke="var(--bot-dark)" stroke-width="2" />
+            <rect x="70" y="118" width="60" height="34" rx="10" class="robot-element" fill="var(--bot-chest)" />
+            <circle cx="100" cy="135" r="7" class="robot-element" fill="var(--bot-glow)" />
+          </g>
+
+          <g class="robot-element" id="robotHeadGroup">
+            <rect x="85" y="93" width="30" height="18" rx="4" class="robot-element" fill="var(--bot-dark)" />
+            
+            <path d="M 45 55 L 30 63 L 30 77 L 45 69 Z" class="robot-element" fill="var(--bot-dark)" />
+            <path d="M 155 55 L 170 63 L 170 77 L 155 69 Z" class="robot-element" fill="var(--bot-dark)" />
+            
+            <circle cx="100" cy="24" r="5" class="robot-element" fill="var(--bot-primary)" />
+            <line x1="100" y1="24" x2="100" y2="40" stroke="var(--bot-dark)" stroke-width="4" stroke-linecap="round" />
+
+            <rect x="40" y="36" width="120" height="74" rx="28" class="robot-element" fill="var(--bot-primary)" stroke="var(--bot-dark)" stroke-width="2" />
+            <rect x="52" y="46" width="96" height="54" rx="18" class="robot-element" fill="var(--bot-dark)" />
+            
+            <g class="eyes" id="eyesStandby">
+              <line x1="68" y1="72" x2="84" y2="72" stroke="var(--bot-eye)" stroke-width="4.5" stroke-linecap="round" />
+              <line x1="116" y1="72" x2="132" y2="72" stroke="var(--bot-eye)" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <g class="eyes" id="eyesHappy">
+              <path d="M68 74 Q76 64 84 74" fill="none" stroke="var(--bot-eye)" stroke-width="5" stroke-linecap="round" />
+              <path d="M116 74 Q124 64 132 74" fill="none" stroke="var(--bot-eye)" stroke-width="5" stroke-linecap="round" />
+            </g>
+
+            <g class="eyes" id="eyesSurprised">
+              <circle cx="76" cy="71" r="7" fill="var(--bot-eye)" />
+              <circle cx="124" cy="71" r="7" fill="var(--bot-eye)" />
+            </g>
+
+            <g class="eyes" id="eyesSad">
+              <path d="M68 68 Q76 78 84 68" fill="none" stroke="var(--bot-eye)" stroke-width="5" stroke-linecap="round" />
+              <path d="M116 68 Q124 78 132 68" fill="none" stroke="var(--bot-eye)" stroke-width="5" stroke-linecap="round" />
+            </g>
+
+            <g class="mouths" id="mouthStandby">
+              <line x1="94" y1="84" x2="106" y2="84" stroke="var(--bot-eye)" stroke-width="3.5" stroke-linecap="round" />
+            </g>
+
+            <g class="mouths" id="mouthHappy">
+              <path d="M90 82 Q100 93 110 82" fill="none" stroke="var(--bot-eye)" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <g class="mouths" id="mouthSurprised">
+              <circle cx="100" cy="84" r="5.5" fill="var(--bot-eye)" />
+            </g>
+
+            <g class="mouths" id="mouthSad">
+              <path d="M92 86 Q100 78 108 86" fill="none" stroke="var(--bot-eye)" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <g class="cheeks" id="robotCheeks">
+              <circle cx="62" cy="83" r="5" class="robot-element" fill="var(--bot-cheek)" />
+              <circle cx="138" cy="83" r="5" class="robot-element" fill="var(--bot-cheek)" />
+            </g>
+          </g>
+        </svg>
+
+      </div>
+
+      <div class="h-4"></div>
+    </div>
+
+    <div class="bg-[#1e222b] text-gray-300 font-mono text-xs flex flex-col border-t border-gray-800">
+      
+      <div class="flex bg-[#181a1f] border-b border-gray-900 px-2 justify-between items-center select-none">
+        <div class="flex items-center">
+          <div class="px-3 py-2 border-r border-gray-900 bg-[#1e222b] text-gray-100 flex items-center gap-1.5 cursor-pointer">
+            <span class="text-blue-400">#</span>
+            <span>style.css</span>
+          </div>
+          <div class="px-3 py-2 text-gray-500 flex items-center gap-1.5 cursor-pointer hover:bg-[#1e222b]/40">
+            <span class="text-orange-400">&lt;&gt;</span>
+            <span>index.html</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 px-3">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-yellow-500"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-1.5 overflow-x-auto" id="codeEditor">
+        <div class="editor-line" id="line-standby">
+          <span class="text-purple-400">.bot-standby</span>, <span class="text-purple-400">.bot-body-active</span> {
+        </div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">visibility</span>: <span class="text-orange-400" id="code-visibility">hidden</span>;</div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">opacity</span>: <span class="text-orange-400" id="code-opacity">0</span>;</div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">filter</span>: <span class="text-green-400">alpha(opacity=0)</span>;</div>
+        <div>}</div>
+        
+        <div class="h-2"></div>
+
+        <div class="editor-line" id="line-active">
+          <span class="text-purple-400">.bot-happy.action</span>,
+        </div>
+        <div class="editor-line" id="line-happy">
+          <span class="text-purple-400">.bot-sad.action</span>,
+        </div>
+        <div class="editor-line" id="line-surprised">
+          <span class="text-purple-400">.bot-surprised.action</span> {
+        </div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">visibility</span>: <span class="text-orange-400">hidden</span>;</div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">opacity</span>: <span class="text-orange-400">0</span>;</div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">transform</span>: <span class="text-orange-400">scale(0.8)</span>;</div>
+        <div class="pl-6 text-gray-400"><span class="text-blue-400">filter</span>: <span class="text-green-400">alpha(opacity=0)</span>;</div>
+        <div>}</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let isAwake = false;
+    let currentMood = 'standby';
+    let particleInterval = null;
+
+    const canvasContainer = document.getElementById('canvasContainer');
+    const particleContainer = document.getElementById('particleContainer');
+    const moodControls = document.getElementById('moodControls');
+    const wakeOverlay = document.getElementById('wakeOverlay');
+
+    const eyesStandby = document.getElementById('eyesStandby');
+    const eyesHappy = document.getElementById('eyesHappy');
+    const eyesSurprised = document.getElementById('eyesSurprised');
+    const eyesSad = document.getElementById('eyesSad');
+
+    const mouthStandby = document.getElementById('mouthStandby');
+    const mouthHappy = document.getElementById('mouthHappy');
+    const mouthSurprised = document.getElementById('mouthSurprised');
+    const mouthSad = document.getElementById('mouthSad');
+
+    const armLeft = document.getElementById('armLeft');
+    const armRight = document.getElementById('armRight');
+
+    const editorLines = {
+      standby: document.getElementById('line-standby'),
+      active: document.getElementById('line-active'),
+      happy: document.getElementById('line-happy'),
+      surprised: document.getElementById('line-surprised')
+    };
+
+    function resetExpressions() {
+      const allExpressions = [
+        eyesStandby, eyesHappy, eyesSurprised, eyesSad,
+        mouthStandby, mouthHappy, mouthSurprised, mouthSad
+      ];
+      allExpressions.forEach(el => el.classList.remove('active-expression'));
+    }
+
+    function wakeUp() {
+      if (isAwake) return;
+      isAwake = true;
+      
+      wakeOverlay.style.opacity = '0';
+      setTimeout(() => {
+        wakeOverlay.style.display = 'none';
+      }, 500);
+
+      moodControls.classList.remove('opacity-0', '-translate-y-4');
+      moodControls.classList.add('opacity-100', 'translate-y-0');
+
+      changeMood('happy');
+    }
+
+    function handleRobotClick() {
+      if (!isAwake) {
+        wakeUp();
+      } else {
+        const moods = ['happy', 'surprised', 'sad'];
+        let nextIndex = (moods.indexOf(currentMood) + 1) % moods.length;
+        changeMood(moods[nextIndex]);
+      }
+    }
+
+    function changeMood(mood) {
+      if (!isAwake) return;
+      
+      currentMood = mood;
+      resetExpressions();
+      
+      canvasContainer.className = `relative canvas-view h-[340px] w-full flex flex-col items-center justify-between p-6 overflow-hidden state-${mood}`;
+      
+      triggerRobotJump();
+
+      if (mood === 'happy') {
+        eyesHappy.classList.add('active-expression');
+        mouthHappy.classList.add('active-expression');
+        animateArms('happy');
+      } else if (mood === 'surprised') {
+        eyesSurprised.classList.add('active-expression');
+        mouthSurprised.classList.add('active-expression');
+        animateArms('surprised');
+      } else if (mood === 'sad') {
+        eyesSad.classList.add('active-expression');
+        mouthSad.classList.add('active-expression');
+        animateArms('sad');
+      }
+
+      updateCodeEditor(mood);
+      startParticles(mood);
+    }
+
+    function triggerRobotJump() {
+      const head = document.getElementById('robotHeadGroup');
+      const body = document.getElementById('robotBodyGroup');
+
+      head.style.transform = 'translateY(-8px)';
+      body.style.transform = 'translateY(-4px)';
+
+      setTimeout(() => {
+        head.style.transform = 'translateY(0px)';
+        body.style.transform = 'translateY(0px)';
+      }, 250);
+    }
+
+    function animateArms(mood) {
+      if (mood === 'happy') {
+        armLeft.style.transform = 'rotate(-30deg)';
+        armRight.style.transform = 'rotate(30deg)';
+      } else if (mood === 'surprised') {
+        armLeft.style.transform = 'rotate(-75deg) translateY(-2px)';
+        armRight.style.transform = 'rotate(75deg) translateY(-2px)';
+      } else if (mood === 'sad') {
+        armLeft.style.transform = 'rotate(10deg)';
+        armRight.style.transform = 'rotate(-10deg)';
+      }
+    }
+
+    function createParticle(type) {
+      const particle = document.createElement('div');
+      particle.className = 'particle';
+      
+      const size = Math.random() * 12 + 6;
+      particle.style.width = `${size}px`;
+      particle.style.height = `${size}px`;
+      
+      if (type === 'happy') {
+        particle.style.borderRadius = '50%';
+        particle.style.backgroundColor = 'rgba(74, 189, 160, 0.4)';
+      } else if (type === 'surprised') {
+        particle.style.width = '0';
+        particle.style.height = '0';
+        particle.style.borderLeft = `${size / 2}px solid transparent`;
+        particle.style.borderRight = `${size / 2}px solid transparent`;
+        particle.style.borderBottom = `${size}px solid rgba(138, 124, 229, 0.45)`;
+        particle.style.backgroundColor = 'transparent';
+      } else if (type === 'sad') {
+        particle.style.backgroundColor = 'rgba(229, 124, 130, 0.4)';
+      }
+
+      const randomX = Math.random() * 100;
+      particle.style.left = `${randomX}%`;
+      particle.style.bottom = '10%';
+      
+      particleContainer.appendChild(particle);
+
+      setTimeout(() => {
+        particle.remove();
+      }, 3000);
+    }
+
+    function startParticles(type) {
+      if (particleInterval) {
+        clearInterval(particleInterval);
+      }
+      
+      particleContainer.innerHTML = '';
+      
+      particleInterval = setInterval(() => {
+        createParticle(type);
+      }, 350);
+    }
+
+    function updateCodeEditor(mood) {
+      Object.values(editorLines).forEach(line => line.classList.remove('highlight'));
+      
+      const visVal = document.getElementById('code-visibility');
+      const opVal = document.getElementById('code-opacity');
+
+      if (mood === 'standby') {
+        editorLines.standby.classList.add('highlight');
+        visVal.textContent = 'hidden';
+        opVal.textContent = '0';
+      } else {
+        editorLines.standby.classList.add('highlight');
+        visVal.textContent = 'visible';
+        opVal.textContent = '1';
+
+        if (mood === 'happy') {
+          editorLines.active.classList.add('highlight');
+        } else if (mood === 'sad') {
+          editorLines.happy.classList.add('highlight');
+        } else if (mood === 'surprised') {
+          editorLines.surprised.classList.add('highlight');
+        }
+      }
+    }
+
+    resetExpressions();
+    eyesStandby.classList.add('active-expression');
+    mouthStandby.classList.add('active-expression');
+  </script>
+</body>
+</html>
